@@ -1,0 +1,50 @@
+# Configuration Hermes du Manager — générée dans /opt/data/config.yaml au démarrage.
+# Principe : le Manager raisonne, mémorise et délègue. Il n'exécute RIEN.
+
+model:
+  provider: anthropic
+  default: "__MANAGER_MODEL__"
+
+# Multica lance Hermes en mode ACP (`hermes acp`) : seule la plateforme "acp" compte.
+# Liste explicite = tout ce qui n'y figure pas est absent (terminal, fichiers, code, web,
+# navigateur, délégation, cron…). "multica-manager" est le seul MCP autorisé.
+platform_toolsets:
+  acp: [memory, session_search, todo, skills, multica-manager]
+
+agent:
+  # Ceinture + bretelles : retirés même si un bundle les réactivait.
+  disabled_toolsets: [terminal, file, code_execution, browser, web, search, delegation, cronjob, messaging, image_gen, vision, tts]
+
+# Mémoire : ACTIVE en permanence (connaissance transverse).
+# Persistée par Multica par agent dans ~/.multica/.../hermes-state (volume manager_home).
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  nudge_interval: 10
+
+# Auto-apprentissage : DÉSACTIVÉ par défaut.
+#  - plus de relance "crée une skill" après les tâches complexes
+#  - pas de curator (revue/archivage automatique des skills)
+# Pour un retex : passer creation_nudge_interval à 15 (voir README § Retex).
+# NB : les skills que Hermes écrirait atterrissent dans le HERMES_HOME *de la tâche*
+#      (éphémère) ; seule la banque Multica fait foi, après revue humaine.
+skills:
+  creation_nudge_interval: 0
+curator:
+  enabled: false
+
+# MCP restreint : utilise le jeton de la tâche injecté par le daemon Multica.
+# Hermes filtre l'environnement des MCP stdio : les variables sont passées explicitement.
+mcp_servers:
+  multica-manager:
+    command: /opt/mkd/venv/bin/python
+    args: [/opt/mkd/mcp_multica_manager.py]
+    env:
+      MULTICA_TOKEN: "${MULTICA_TOKEN}"
+      MULTICA_SERVER_URL: "${MULTICA_SERVER_URL}"
+      MULTICA_WORKSPACE_ID: "${MULTICA_WORKSPACE_ID}"
+      MULTICA_TASK_ID: "${MULTICA_TASK_ID}"
+      MULTICA_AGENT_ID: "${MULTICA_AGENT_ID}"
+      HOME: "/home/agent"
+    timeout: 120
+    connect_timeout: 30

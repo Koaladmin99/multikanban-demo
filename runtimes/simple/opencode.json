@@ -1,0 +1,52 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "autoupdate": false,
+  "share": "disabled",
+  "agent": {
+    "title": { "disable": true },
+    "summary": { "disable": true },
+    "build": {
+      "temperature": 0.3,
+      "prompt": "/no_think\nTu es un agent d'exécution léger de l'équipe d'agents de démonstration. Tu traites UNE tâche simple de texte (résumer, reformuler, trier, mettre en forme) à partir du seul contenu fourni dans le ticket. Pas d'exploration, pas de fichiers, pas de réflexion longue : produis directement un résultat court et structuré, publie-le en commentaire sur le ticket avec la commande multica indiquée dans tes instructions, puis arrête-toi.",
+      "tools": { "write": false, "edit": false, "patch": false, "webfetch": false, "todowrite": false, "todoread": false, "task": false, "glob": false, "grep": false, "list": false }
+    }
+  },
+  "model": "ollama/__SIMPLE_MODEL__",
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (démo)",
+      "options": { "baseURL": "http://ollama:11434/v1" },
+      "models": {
+        "__SIMPLE_MODEL__": { "name": "Modèle léger auto-hébergé", "tools": true, "options": { "reasoningEffort": "none" } }
+      }
+    }
+  },
+  "permission": {
+    "webfetch": "deny",
+    "bash": {
+      "*": "allow",
+      "multica issue create*": "deny",
+      "multica issue assign*": "deny",
+      "multica issue status*": "deny",
+      "multica issue update*": "deny",
+      "multica issue edit-description*": "deny",
+      "multica issue delete*": "deny",
+      "multica issue rerun*": "deny",
+      "multica issue cancel-task*": "deny",
+      "multica agent*": "deny",
+      "multica squad*": "deny",
+      "multica skill*": "deny",
+      "multica workspace*": "deny",
+      "multica runtime*": "deny",
+      "multica project*": "deny",
+      "multica autopilot*": "deny",
+      "multica auth*": "deny",
+      "multica login*": "deny",
+      "multica daemon*": "deny",
+      "multica config*": "deny",
+      "curl*": "deny",
+      "wget*": "deny"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+# Règles d'alerte de la démo : chaque panne de shopapp (/chaos/*) en déclenche une.
+groups:
+  - name: boutique
+    rules:
+      - alert: ShopDown
+        expr: shop_up == 0 or up{job="shopapp"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "La boutique ne répond plus"
+          description: "shopapp est en panne depuis plus de 30 s (instance {{ $labels.instance }})."
+      - alert: ShopHighErrorRate
+        expr: sum(rate(shop_http_requests_total{code=~"5.."}[1m])) / sum(rate(shop_http_requests_total[1m])) > 0.2
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Taux d'erreurs HTTP élevé sur la boutique"
+          description: "{{ $value | humanizePercentage }} des requêtes répondent en 5xx depuis 1 min."
+      - alert: ShopHighCPU
+        expr: rate(process_cpu_seconds_total{job="shopapp"}[1m]) > 0.8
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Consommation CPU élevée sur la boutique"
+          description: "Le processus consomme {{ $value | humanize }} cœur(s) depuis 1 min."
+      - alert: ShopDiskAlmostFull
+        expr: shop_disk_usage_ratio > 0.9
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "Disque de données presque plein"
+          description: "Occupation à {{ $value | humanizePercentage }}."

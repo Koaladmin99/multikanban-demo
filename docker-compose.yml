@@ -1,0 +1,395 @@
+# =============================================================================
+# multikanban-demo — plateforme d'agents IA de démonstration
+#
+#   Multica (orchestration) + Manager Hermes + Agent Complexe (Claude Code)
+#   + Agent Simple (OpenCode / Ollama)
+#   + DeskFlow (ticketing fictif) + Prometheus / Alertmanager / Grafana
+#   + shopapp (serveur supervisé dont on provoque les pannes)
+#
+#   ./scripts/setup.sh                 # génère .env et branche VOS accès aux modèles
+#   docker compose up -d --build
+#   docker compose logs -f multica-init
+#
+# Voir README.md et docs/.
+# =============================================================================
+
+name: multikanban-demo
+
+x-multica-version: &multica_version ${MULTICA_VERSION:?MULTICA_VERSION doit être figée (ex. v0.13.0)}
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # 1. MULTICA (orchestration)
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: multica
+      POSTGRES_USER: multica
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?lancer scripts/setup.sh}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U multica -d multica"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [net_db]
+
+  backend:
+    image: ghcr.io/multica-ai/multica-backend:${MULTICA_VERSION}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8080:8080"          # API + WebSocket (navigateur)
+    volumes:
+      - backend_uploads:/app/data/uploads
+    environment:
+      APP_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgres://multica:${POSTGRES_PASSWORD}@postgres:5432/multica?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?lancer scripts/setup.sh}
+      FRONTEND_ORIGIN: http://localhost:3000
+      MULTICA_APP_URL: http://localhost:3000
+      DO_NOT_TRACK: "1"
+      ALLOW_SIGNUP: "false"
+      ALLOWED_EMAIL_DOMAINS: example.com
+      WORKSPACE_CREATION_ALLOWED_EMAILS: ${ADMIN_EMAIL:-admin@example.com}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM_EMAIL: multica@example.com
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 || curl -fsS http://127.0.0.1:8080/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks: [net_db, net_control, net_mail, net_edge]
+
+  frontend:
+    image: ghcr.io/multica-ai/multica-web:${MULTICA_VERSION}
+    restart: unless-stopped
+    depends_on: [backend]
+    ports:
+      - "127.0.0.1:3000:3000"          # Interface Multica
+    environment:
+      HOSTNAME: "0.0.0.0"
+      REMOTE_API_URL: http://backend:8080
+    networks: [net_edge]
+
+  mailpit:                              # reçoit les codes de connexion (aucun vrai mail ne part)
+    image: axllent/mailpit:${MAILPIT_VERSION:-v1.27}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    networks: [net_mail, net_edge]      # pas net_control : les agents ne lisent pas les codes
+
+  # ---------------------------------------------------------------------------
+  # 2. MODÈLE LOCAL (Agent Simple)
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks: [net_llm, net_egress]     # egress : téléchargement du modèle uniquement
+
+  ollama-pull:                          # one-shot : télécharge le modèle
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    depends_on: [ollama]
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 5 && ollama pull ${SIMPLE_MODEL:-qwen3:1.7b}"]
+    networks: [net_llm, net_egress]
+
+  # ---------------------------------------------------------------------------
+  # 3. LE « SI » DE DÉMO : ticketing fictif, supervision, serveur supervisé
+  # ---------------------------------------------------------------------------
+  deskflow:                             # ticketing fictif : interface humaine + API à clés limitées
+    build: ./deskflow
+    image: multikanban/deskflow:demo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8080"
+    environment:
+      DESKFLOW_PUBLIC_URL: http://localhost:8090
+      DESKFLOW_UI_PASSWORD: ${DESKFLOW_UI_PASSWORD:?lancer scripts/setup.sh}
+      DESKFLOW_KEY_MCP: ${DESKFLOW_KEY_MCP:?lancer scripts/setup.sh}
+      DESKFLOW_KEY_ALERTMANAGER: ${DESKFLOW_KEY_ALERTMANAGER:?lancer scripts/setup.sh}
+      DESKFLOW_KEY_BRIDGE: ${DESKFLOW_KEY_BRIDGE:?lancer scripts/setup.sh}
+    volumes:
+      - deskflow_data:/data
+    networks: [net_itsm, net_edge]
+
+  shopapp:                              # serveur supervisé : pannes via http://localhost:8081/chaos/<type>
+    build: ./shopapp
+    image: multikanban/shopapp:demo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8081"
+    networks: [net_obs, net_edge]
+
+  prometheus:
+    image: prom/prometheus:${PROMETHEUS_VERSION:-v3.1.0}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+    networks: [net_obs, net_edge]
+
+  alertmanager:                         # envoie les alertes à DeskFlow avec la clé « alertmanager » (alerts:ingest)
+    image: prom/alertmanager:${ALERTMANAGER_VERSION:-v0.28.0}
+    restart: unless-stopped
+    environment:
+      DESKFLOW_KEY_ALERTMANAGER: ${DESKFLOW_KEY_ALERTMANAGER}
+    volumes:
+      - ./observability/alertmanager:/etc/alertmanager-tpl:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        sed "s|__DESKFLOW_KEY__|$${DESKFLOW_KEY_ALERTMANAGER}|" /etc/alertmanager-tpl/alertmanager.yml.tpl > /tmp/alertmanager.yml
+        && exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/tmp/am
+    networks: [net_obs, net_itsm]
+
+  grafana:
+    image: grafana/grafana:${GRAFANA_VERSION:-11.4.0}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?lancer scripts/setup.sh}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks: [net_obs, net_edge]
+
+  grafana-init:                         # one-shot : crée le compte « mcp-reader » (rôle Viewer) utilisé par le MCP
+    image: curlimages/curl:${CURL_VERSION:-8.11.1}
+    depends_on: [grafana]
+    restart: "no"
+    environment:
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      MCP_GRAFANA_PASSWORD: ${MCP_GRAFANA_PASSWORD:?lancer scripts/setup.sh}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        until curl -fsS http://grafana:3000/api/health >/dev/null; do sleep 3; done;
+        curl -sS -u "admin:$${GRAFANA_ADMIN_PASSWORD}" -H 'Content-Type: application/json'
+        -X POST http://grafana:3000/api/admin/users
+        -d "{\"name\":\"MCP (lecture seule)\",\"login\":\"mcp-reader\",\"email\":\"mcp-reader@example.com\",\"password\":\"$${MCP_GRAFANA_PASSWORD}\"}";
+        echo; echo 'compte mcp-reader prêt (rôle Viewer par défaut)'
+    networks: [net_obs]
+
+  # ---------------------------------------------------------------------------
+  # 4. MCP — joignables UNIQUEMENT depuis runtime-complex (net_tools)
+  #    Les secrets des outils restent dans ces conteneurs.
+  # ---------------------------------------------------------------------------
+  mcp-deskflow:
+    build: ./mcp/deskflow
+    image: multikanban/mcp-deskflow:demo
+    restart: unless-stopped
+    environment:
+      DESKFLOW_URL: http://deskflow:8080
+      DESKFLOW_KEY_MCP: ${DESKFLOW_KEY_MCP}
+    networks: [net_tools, net_itsm]
+
+  mcp-grafana:                          # MCP officiel Grafana, compte Viewer + outils d'écriture désactivés
+    image: grafana/mcp-grafana:${MCP_GRAFANA_VERSION:-latest}
+    restart: unless-stopped
+    depends_on: [grafana-init]
+    command: ["-t", "streamable-http", "--disable-write"]
+    environment:
+      GRAFANA_URL: http://grafana:3000
+      GRAFANA_USERNAME: mcp-reader
+      GRAFANA_PASSWORD: ${MCP_GRAFANA_PASSWORD}
+    networks: [net_tools, net_obs]
+
+  # ---------------------------------------------------------------------------
+  # 5. RUNTIMES MULTICA — un daemon + un seul CLI d'agent par conteneur
+  # ---------------------------------------------------------------------------
+  runtime-manager:                      # Hermes : aucun droit d'exécution, aucun MCP outil
+    build:
+      context: ./runtimes
+      dockerfile: manager/Dockerfile
+      args:
+        HERMES_VERSION: ${HERMES_VERSION:-stable}
+        MULTICA_VERSION: *multica_version
+    image: multikanban/runtime-manager:demo
+    restart: unless-stopped
+    depends_on: [backend]
+    env_file:
+      - path: ./secrets/models.env       # VOS accès aux modèles (scripts/setup.sh), jamais commités
+        required: false
+    environment:
+      RUNTIME_ROLE: manager
+      MULTICA_SERVER_URL: http://backend:8080
+      MULTICA_APP_URL: http://localhost:3000
+      MULTICA_AGENT_RUNTIME_NAME: runtime-manager
+      MULTICA_DAEMON_DEVICE_NAME: demo-runtime-manager
+      MULTICA_DAEMON_MAX_CONCURRENT_TASKS: "1"
+      MULTICA_GC_HERMES_MEMORY_TTL: "0"
+      MANAGER_MODEL: ${MANAGER_MODEL:-claude-sonnet-4-6}
+    volumes:
+      - ./data/secrets/manager:/run/multica-secret:ro
+      - manager_home:/home/agent/.multica
+      - manager_hermes:/opt/data
+    networks: [net_control, net_egress]  # egress = API du fournisseur de modèle
+
+  runtime-complex:                      # Claude Code : seul runtime relié aux MCP
+    build:
+      context: ./runtimes
+      dockerfile: complex/Dockerfile
+      args:
+        MULTICA_VERSION: *multica_version
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+    image: multikanban/runtime-complex:demo
+    restart: unless-stopped
+    depends_on: [backend]
+    env_file:
+      - path: ./secrets/models.env
+        required: false
+    environment:
+      RUNTIME_ROLE: complex
+      MULTICA_SERVER_URL: http://backend:8080
+      MULTICA_APP_URL: http://localhost:3000
+      MULTICA_AGENT_RUNTIME_NAME: runtime-complex
+      MULTICA_DAEMON_DEVICE_NAME: demo-runtime-complex
+      MULTICA_DAEMON_MAX_CONCURRENT_TASKS: ${COMPLEX_MAX_CONCURRENCY:-1}
+      DISABLE_AUTOUPDATER: "1"
+      DISABLE_TELEMETRY: "1"
+    volumes:
+      - ./data/secrets/complex:/run/multica-secret:ro
+      - complex_home:/home/agent/.multica
+    networks: [net_control, net_tools, net_egress]
+
+  runtime-simple:                       # OpenCode + Ollama : pas d'internet, pas de MCP
+    build:
+      context: ./runtimes
+      dockerfile: simple/Dockerfile
+      args:
+        MULTICA_VERSION: *multica_version
+        OPENCODE_VERSION: ${OPENCODE_VERSION:-latest}
+        SIMPLE_MODEL: ${SIMPLE_MODEL:-qwen3:1.7b}
+    image: multikanban/runtime-simple:demo
+    restart: unless-stopped
+    depends_on: [backend, ollama]
+    environment:
+      RUNTIME_ROLE: simple
+      MULTICA_SERVER_URL: http://backend:8080
+      MULTICA_APP_URL: http://localhost:3000
+      MULTICA_AGENT_RUNTIME_NAME: runtime-simple
+      MULTICA_DAEMON_DEVICE_NAME: demo-runtime-simple
+      MULTICA_DAEMON_MAX_CONCURRENT_TASKS: "1"
+    volumes:
+      - ./data/secrets/simple:/run/multica-secret:ro
+      - simple_home:/home/agent/.multica
+    networks: [net_control, net_llm]
+
+  # ---------------------------------------------------------------------------
+  # 6. INITIALISATION, PONT TICKETING → MULTICA, SURVEILLANCE
+  # ---------------------------------------------------------------------------
+  multica-init:
+    build:
+      context: .
+      dockerfile: init/Dockerfile
+      args:
+        MULTICA_VERSION: *multica_version
+    image: multikanban/multica-init:demo
+    restart: "no"
+    depends_on: [backend, mailpit]
+    environment:
+      MULTICA_SERVER_URL: http://backend:8080
+      MAILPIT_URL: http://mailpit:8025
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      MANAGER_MODEL: ${MANAGER_MODEL:-claude-sonnet-4-6}
+      COMPLEX_MODEL: ${COMPLEX_MODEL:-claude-sonnet-4-6}
+      SIMPLE_MODEL: ${SIMPLE_MODEL:-qwen3:1.7b}
+      COMPLEX_MAX_CONCURRENCY: ${COMPLEX_MAX_CONCURRENCY:-1}
+    volumes:
+      - ./data/secrets:/secrets
+      - ./config:/config:ro
+    networks: [net_control, net_mail]
+
+  bridge:                               # chaque ticket DeskFlow ouvert devient un ticket Multica pour le Manager
+    build:
+      context: .
+      dockerfile: bridge/Dockerfile
+      args:
+        MULTICA_VERSION: *multica_version
+    image: multikanban/bridge:demo
+    restart: unless-stopped
+    depends_on: [backend, deskflow]
+    environment:
+      MULTICA_SERVER_URL: http://backend:8080
+      DESKFLOW_URL: http://deskflow:8080
+      DESKFLOW_KEY_BRIDGE: ${DESKFLOW_KEY_BRIDGE}
+      BRIDGE_INTERVAL: "20"
+    volumes:
+      - ./data/secrets/bridge:/run/multica-secret:ro
+      - ./data/secrets/state:/run/multica-state:ro
+      - bridge_home:/home/bridge/.multica
+    networks: [net_control, net_itsm]
+
+  watcher:                              # détecte les créations/assignations faites par un autre agent que le Manager
+    build:
+      context: .
+      dockerfile: watcher/Dockerfile
+      args:
+        MULTICA_VERSION: *multica_version
+    image: multikanban/watcher:demo
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      MULTICA_SERVER_URL: http://backend:8080
+      WATCHER_MODE: ${WATCHER_MODE:-alert}
+      WATCHER_INTERVAL: "30"
+    volumes:
+      - ./data/secrets/watcher:/run/multica-secret:ro
+      - ./data/secrets/state:/run/multica-state:ro
+      - watcher_home:/home/watcher/.multica
+    networks: [net_control]
+
+# -----------------------------------------------------------------------------
+# Réseaux : tout est interne (pas d'internet) sauf net_egress et net_edge
+# -----------------------------------------------------------------------------
+networks:
+  net_db:      { internal: true }   # postgres ↔ backend
+  net_control: { internal: true }   # backend ↔ runtimes / init / bridge / watcher
+  net_mail:    { internal: true }   # backend / init ↔ mailpit
+  net_tools:   { internal: true }   # runtime-complex ↔ MCP
+  net_itsm:    { internal: true }   # DeskFlow ↔ son MCP, le pont, Alertmanager
+  net_obs:     { internal: true }   # supervision ↔ shopapp, MCP Grafana
+  net_llm:     { internal: true }   # runtime-simple ↔ ollama
+  net_egress:  {}                   # sortie internet (fournisseurs de modèles, téléchargements)
+  net_edge:    {}                   # ports publiés sur 127.0.0.1 (interfaces web)
+
+volumes:
+  pgdata:
+  backend_uploads:
+  ollama_models:
+  deskflow_data:
+  grafana_data:
+  manager_home:
+  manager_hermes:
+  complex_home:
+  simple_home:
+  bridge_home:
+  watcher_home:

@@ -1,0 +1,5 @@
+.env
+.env.bak
+secrets/
+data/
+__pycache__/

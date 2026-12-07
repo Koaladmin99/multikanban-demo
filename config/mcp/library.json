@@ -1,0 +1,10 @@
+{
+  "deskflow": {
+    "assign_to": ["complex"],
+    "config": { "type": "http", "url": "http://mcp-deskflow:8080/mcp" }
+  },
+  "grafana": {
+    "assign_to": ["complex"],
+    "config": { "type": "http", "url": "http://mcp-grafana:8000/mcp" }
+  }
+}

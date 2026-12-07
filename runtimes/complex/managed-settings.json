@@ -1,0 +1,40 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(multica issue create:*)",
+      "Bash(multica issue assign:*)",
+      "Bash(multica issue status:*)",
+      "Bash(multica issue update:*)",
+      "Bash(multica issue edit-description:*)",
+      "Bash(multica issue delete:*)",
+      "Bash(multica issue rerun:*)",
+      "Bash(multica issue rerun-task:*)",
+      "Bash(multica issue cancel-task:*)",
+      "Bash(multica issue reorder:*)",
+      "Bash(multica issue batch:*)",
+      "Bash(multica agent:*)",
+      "Bash(multica squad:*)",
+      "Bash(multica skill:*)",
+      "Bash(multica workspace:*)",
+      "Bash(multica runtime:*)",
+      "Bash(multica project:*)",
+      "Bash(multica autopilot:*)",
+      "Bash(multica auth:*)",
+      "Bash(multica login:*)",
+      "Bash(multica daemon:*)",
+      "Bash(multica config:*)",
+      "Bash(curl:*)",
+      "Bash(wget:*)",
+      "Bash(nc:*)",
+      "Bash(ncat:*)",
+      "Bash(socat:*)",
+      "Bash(telnet:*)",
+      "WebFetch",
+      "mcp__deskflow__delete*"
+    ]
+  },
+  "env": {
+    "DISABLE_AUTOUPDATER": "1",
+    "DISABLE_TELEMETRY": "1"
+  }
+}
