@@ -1,0 +1,20 @@
+# Étape préliminaire : assistant de configuration en conteneur.
+#
+#   make setup      (ou : docker compose -f docker-compose.setup.yml up --build --exit-code-from setup)
+#
+# L'assistant écrit .env et secrets/models.env dans le dossier du projet, puis s'arrête à
+# l'enregistrement. La plateforme (docker-compose.yml) et son initialisation les reprennent.
+# Fichier séparé : docker-compose.yml exige des secrets qui n'existent pas encore à ce stade.
+name: multikanban-setup
+
+services:
+  setup:
+    build:
+      context: .
+      dockerfile: setup/Dockerfile
+    image: multikanban/setup:demo
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./:/work            # écrit uniquement .env et secrets/models.env
+    restart: "no"

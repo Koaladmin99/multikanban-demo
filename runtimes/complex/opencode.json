@@ -1,0 +1,40 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "autoupdate": false,
+  "share": "disabled",
+  "agent": {
+    "title": { "disable": true },
+    "summary": { "disable": true }
+  },
+  "mcp": {
+    "deskflow": { "type": "remote", "url": "http://mcp-deskflow:8080/mcp", "enabled": true },
+    "grafana":  { "type": "remote", "url": "http://mcp-grafana:8000/mcp",  "enabled": true }
+  },
+  "permission": {
+    "webfetch": "deny",
+    "bash": {
+      "*": "allow",
+      "multica issue create*": "deny",
+      "multica issue assign*": "deny",
+      "multica issue status*": "deny",
+      "multica issue update*": "deny",
+      "multica issue edit-description*": "deny",
+      "multica issue delete*": "deny",
+      "multica issue rerun*": "deny",
+      "multica issue cancel-task*": "deny",
+      "multica agent*": "deny",
+      "multica squad*": "deny",
+      "multica skill*": "deny",
+      "multica workspace*": "deny",
+      "multica runtime*": "deny",
+      "multica project*": "deny",
+      "multica autopilot*": "deny",
+      "multica auth*": "deny",
+      "multica login*": "deny",
+      "multica daemon*": "deny",
+      "multica config*": "deny",
+      "curl*": "deny",
+      "wget*": "deny"
+    }
+  }
+}

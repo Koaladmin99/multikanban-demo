@@ -5,9 +5,7 @@ Durée : 15 à 20 minutes. Préparer la plateforme **avant** la séance (premier
 ## Avant la séance
 
 ```bash
-./scripts/setup.sh
-docker compose up -d --build
-docker compose logs -f multica-init        # attendre [FIN]
+make demo        # assistant sur http://127.0.0.1:8765, puis démarrage ; attendre [FIN]
 ```
 
 Ouvrir dans des onglets :
@@ -86,7 +84,7 @@ On peut aussi créer un ticket à la main dans DeskFlow (« + Nouveau ticket »)
 
 | Symptôme | Piste |
 |---|---|
-| Runtime manager ou complex qui redémarre en boucle | Accès Anthropic absent : relancer `./scripts/setup.sh`, puis `docker compose up -d runtime-manager runtime-complex` |
+| Runtime manager ou complex qui redémarre en boucle | Accès au fournisseur absent ou refusé : relancer `make setup` (bouton « Tester »), puis `docker compose up -d runtime-manager runtime-complex` |
 | Pas de ticket DeskFlow après l'alerte | `docker compose logs alertmanager` ; l'alerte est-elle *firing* dans Prometheus (http://localhost:9090/alerts) ? |
 | Ticket DeskFlow non repris dans Multica | `docker compose logs bridge` |
 | Agent Simple très lent | Normal sur CPU ; le scénario principal n'en dépend pas |

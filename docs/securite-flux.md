@@ -16,7 +16,9 @@ Principe : **chaque flux a son réseau, chaque client a son jeton, chaque jeton 
 | `net_egress` | **non** | runtime-manager, runtime-complex, Ollama (accès internet) |
 | `net_edge` | **non** | interfaces web publiées sur `127.0.0.1` |
 
-Conséquences :
+Si l'Agent Simple utilise un **fournisseur en ligne** au lieu d'Ollama, l'assistant active `docker-compose.simple-online.yml` : le runtime reçoit vos accès et rejoint `net_egress`. Il perd alors son isolement réseau ; c'est un choix à expliquer, pas un détail.
+
+Conséquences (configuration par défaut) :
 
 - l'**Agent Simple** n'a ni internet ni outil : il ne voit que Multica et Ollama ;
 - le **Manager** ne voit ni les MCP ni les outils : il n'a que Multica et son fournisseur de modèle ;
@@ -34,7 +36,7 @@ Conséquences :
 | 5 | backend, init | Mailpit | mail | — | Envoi et lecture des codes (init) |
 | 6 | runtime-* | backend | control | Jeton personnel du **compte de service** du runtime (`mul_…`), renouvelé par Multica | Membre du workspace |
 | 7 | Agent pendant une tâche | backend | control | Jeton **de la tâche** (`MULTICA_TOKEN`), injecté par le daemon | Voir [limites.md](limites.md) |
-| 8 | runtime-manager, runtime-complex | Anthropic | egress | **Votre** clé API ou jeton d'abonnement | Votre compte |
+| 8 | runtime-manager, runtime-complex | Fournisseur de modèle choisi (Anthropic, Google, OpenAI, OpenRouter) | egress | **Votre** clé API ou jeton d'abonnement | Votre compte |
 | 9 | runtime-complex | mcp-deskflow, mcp-grafana | tools | **Aucun secret** | — |
 | 10 | mcp-deskflow | DeskFlow | itsm | Clé `mcp` | `tickets:read`, `tickets:write` (pas de suppression : l'API n'en a pas) |
 | 11 | mcp-grafana | Grafana | obs | Compte `mcp-reader` | Rôle **Viewer** + outils d'écriture désactivés (`--disable-write`) |
@@ -49,7 +51,7 @@ Conséquences :
 
 | Secret | Où il vit | Qui le connaît |
 |---|---|---|
-| Accès Anthropic (clé API ou jeton d'abonnement) | `secrets/models.env` | runtime-manager, runtime-complex |
+| Accès aux fournisseurs de modèles (clés API, jeton d'abonnement Claude) | `secrets/models.env`, écrit par l'assistant | runtime-manager, runtime-complex (et runtime-simple s'il utilise un fournisseur en ligne) |
 | `POSTGRES_PASSWORD`, `JWT_SECRET` | `.env` | postgres, backend |
 | Clés DeskFlow `mcp`, `alertmanager`, `bridge` | `.env` | DeskFlow et **le seul** client concerné |
 | `DESKFLOW_UI_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` | `.env` | Humains |
@@ -57,6 +59,8 @@ Conséquences :
 | Jetons des comptes de service Multica | `data/secrets/<rôle>/token`, puis le volume du runtime | Le runtime concerné |
 
 `.env`, `secrets/` et `data/` sont ignorés par Git. En production, ils iraient dans un coffre-fort de secrets.
+
+L'assistant de configuration (`setup`) ne tourne que pendant l'étape préliminaire : son interface est publiée sur `127.0.0.1:8765` uniquement, il refuse les requêtes venant d'une autre origine, et il s'arrête dès l'enregistrement. Il a accès à internet pour tester les clés et pour la connexion OAuth Claude.
 
 ## Ce que l'agent voit, et ne voit pas
 

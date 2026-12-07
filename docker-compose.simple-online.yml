@@ -1,0 +1,9 @@
+# Complément activé par l'assistant (COMPOSE_FILE) quand l'Agent Simple utilise un fournisseur EN LIGNE
+# au lieu d'Ollama : il reçoit alors vos accès et un accès internet. Il perd son isolement réseau :
+# c'est le prix du modèle hébergé (voir docs/securite-flux.md).
+services:
+  runtime-simple:
+    env_file:
+      - path: ./secrets/models.env
+        required: false
+    networks: [net_control, net_llm, net_egress]

@@ -48,7 +48,21 @@ SERVICE_ACCOUNTS = {  # rôle -> email du compte de service
     "bridge": E("SVC_BRIDGE_EMAIL", "svc-bridge@example.com"),   # pont ticketing → Multica
 }
 RUNTIME_ROLES = ("manager", "complex", "simple")
-PROVIDER = {"manager": "hermes", "complex": "claude", "simple": "opencode"}
+
+# Fournisseur de modèle choisi pour chaque agent (assistant scripts/setup.py) → moteur Multica et identifiant de modèle
+MANAGER_PROVIDER = E("MANAGER_PROVIDER", "anthropic")
+COMPLEX_PROVIDER = E("COMPLEX_PROVIDER", "anthropic")
+SIMPLE_PROVIDER = E("SIMPLE_PROVIDER", "ollama")
+OPENCODE_PREFIX = {"google": "google", "openai": "openai", "openrouter": "openrouter",
+                   "anthropic": "anthropic", "ollama": "ollama"}
+PROVIDER = {"manager": "hermes",
+            "complex": "claude" if COMPLEX_PROVIDER == "anthropic" else "opencode",
+            "simple": "opencode"}
+
+
+def opencode_model(provider: str, model: str) -> str:
+    """OpenCode attend « fournisseur/modèle » (ex. google/gemini-2.5-pro, ollama/qwen3:1.7b)."""
+    return f"{OPENCODE_PREFIX[provider]}/{model}"
 
 AGENTS = {
     "manager": {"name": E("MANAGER_AGENT_NAME", "Manager"),
@@ -56,12 +70,13 @@ AGENTS = {
                 "instructions": "manager.md", "concurrency": 1,
                 "skills": ["protocole-delegation", "protocole-retex", "protocole-ecriture-itsm"]},
     "complex": {"name": E("COMPLEX_AGENT_NAME", "Agent Complexe"),
-                "model": E("COMPLEX_MODEL", "claude-sonnet-4-6"),
+                "model": (E("COMPLEX_MODEL", "claude-sonnet-4-6") if COMPLEX_PROVIDER == "anthropic"
+                          else opencode_model(COMPLEX_PROVIDER, E("COMPLEX_MODEL", ""))),
                 "instructions": "complex.md", "concurrency": int(E("COMPLEX_MAX_CONCURRENCY", "3")),
                 "skills": ["protocole-feedback-agent", "protocole-ecriture-itsm",
                            "conventions-deskflow"]},
     "simple": {"name": E("SIMPLE_AGENT_NAME", "Agent Simple"),
-               "model": "ollama/" + E("SIMPLE_MODEL", "qwen3:1.7b"),
+               "model": opencode_model(SIMPLE_PROVIDER, E("SIMPLE_MODEL", "qwen3:1.7b")),
                "instructions": "simple.md", "concurrency": 1,
                "skills": ["protocole-feedback-agent"]},
 }
@@ -318,6 +333,11 @@ def p6_configure(ws: str, admin_profile: str, runtimes: dict[str, str]) -> dict:
             if (current_agent.get("instructions") or "").strip() != wanted.strip():
                 cli(profile, "agent", "update", agent_id, "--instructions", wanted, ws=ws)
                 log("P6", "8", f"instructions de « {a['name']} » resynchronisées depuis config/agents/{a['instructions']}")
+            if current_agent.get("runtime_id") and current_agent.get("runtime_id") != runtimes[role]:
+                # Fournisseur changé dans l'assistant → moteur différent (ex. Claude Code → OpenCode)
+                p_rt = cli(profile, "agent", "update", agent_id, "--runtime-id", runtimes[role], check=False, ws=ws)
+                log("P6", "8", f"« {a['name']} » déplacé sur le moteur {PROVIDER[role]}"
+                    + ("" if p_rt.returncode == 0 else f" — REFUSÉ ({p_rt.stderr.strip()[:120]}) : `make reset` puis relancer"))
             if current_agent.get("model") and current_agent.get("model") != a["model"]:
                 p_upd = cli(profile, "agent", "update", agent_id, "--model", a["model"], check=False, ws=ws)
                 log("P6", "8", f"modèle de « {a['name']} » : {current_agent.get('model')} → {a['model']}"

@@ -1,8 +1,14 @@
 # Raccourcis de la démo (Linux, macOS ou WSL)
-.PHONY: setup up down logs init-logs status incident-cpu incident-errors incident-down incident-disk incident-reset reset
+.PHONY: demo setup up down logs init-logs status incident-cpu incident-errors incident-down incident-disk incident-reset reset
 
-setup:            ## configuration (secrets + accès aux modèles)
-	./scripts/setup.sh
+demo:             ## tout-en-un : assistant de configuration, puis démarrage de la plateforme
+	$(MAKE) setup
+	docker compose up -d --build
+	docker compose logs -f multica-init
+
+setup:            ## assistant de configuration (conteneur) : http://127.0.0.1:8765
+	docker compose -f docker-compose.setup.yml up --build --exit-code-from setup
+	docker compose -f docker-compose.setup.yml down
 
 up:               ## construit et démarre tout
 	docker compose up -d --build

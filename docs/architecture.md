@@ -18,7 +18,7 @@ Hermes (Nous Research) est un agent autonome : mémoire persistante, création d
 |---|---|---|
 | Organisation du travail | Un agent unique, des conversations | Des tickets, des statuts, des commentaires, un historique |
 | Séparation des pouvoirs | Le même agent réfléchit et exécute | Le Manager délègue sans exécuter ; les exécutants n'assignent pas |
-| Choix du modèle | Un fournisseur par agent | Un moteur et un modèle par rôle (Claude pour le complexe, un modèle local pour le simple) |
+| Choix du modèle | Un fournisseur par agent | Un moteur et un modèle par rôle, fournisseur au choix pour chacun (y compris un modèle local) |
 | Connaissances | Mémoire et skills propres à l'agent | Banque de skills partagée par toute l'équipe, modifiée par des humains |
 | Accès aux outils | Configurés dans l'agent | Bibliothèque MCP administrable, attribuée agent par agent |
 | Administration | Celle d'un agent | Comptes, rôles, accès aux agents, runtimes |
@@ -30,9 +30,19 @@ Hermes (Nous Research) est un agent autonome : mémoire persistante, création d
 | Rôle | Fait | Ne fait jamais |
 |---|---|---|
 | **Manager** (Hermes) | Interprète la demande, délègue selon `protocole-delegation`, suit, synthétise, soumet les brouillons à la relecture | Exécuter une commande, toucher un outil, modifier une skill |
-| **Agent Complexe** (Claude Code) | Diagnostique avec les outils (DeskFlow, Grafana), rédige les brouillons, écrit après validation | Créer ou assigner un ticket Multica, écrire sans phase « écriture validée » |
+| **Agent Complexe** (Claude Code ou OpenCode) | Diagnostique avec les outils (DeskFlow, Grafana), rédige les brouillons, écrit après validation | Créer ou assigner un ticket Multica, écrire sans phase « écriture validée » |
 | **Agent Simple** (OpenCode + Ollama) | Petites tâches de texte (résumer, reformuler, trier) | Accéder à un outil ou à internet |
 | **Humain** | Pose les demandes, **valide les brouillons**, fait évoluer les skills | — |
+
+## Un moteur adapté au fournisseur
+
+| Agent | Anthropic | Google Gemini, OpenAI, OpenRouter | Local |
+|---|---|---|---|
+| Manager | Hermes | Hermes (fournisseurs natifs `gemini`, `openai-api`, `openrouter`) | — |
+| Agent Complexe | Claude Code | OpenCode | — |
+| Agent Simple | OpenCode | OpenCode | OpenCode + Ollama (par défaut) |
+
+Les deux moteurs sont installés dans le runtime de l'Agent Complexe ; `multica-init` crée l'agent sur celui qui correspond au fournisseur choisi dans l'assistant. Les garde-fous existent pour les deux : règles *managed* de Claude Code, permissions d'OpenCode.
 
 ## Les composants
 
@@ -47,6 +57,7 @@ Hermes (Nous Research) est un agent autonome : mémoire persistante, création d
 | bridge | Chaque ticket DeskFlow ouvert devient un ticket Multica pour le Manager |
 | watcher | Signale toute création ou assignation faite par un autre agent que le Manager |
 | Mailpit | Reçoit les codes de connexion ; aucun vrai mail ne part |
+| setup (étape préliminaire) | Assistant de configuration : écrit `.env` et `secrets/models.env`, puis s'arrête ; `multica-init` les reprend |
 
 ## Les garde-fous, en trois niveaux
 

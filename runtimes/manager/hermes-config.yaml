@@ -2,7 +2,7 @@
 # Principe : le Manager raisonne, mémorise et délègue. Il n'exécute RIEN.
 
 model:
-  provider: anthropic
+  provider: "__HERMES_PROVIDER__"
   default: "__MANAGER_MODEL__"
 
 # Multica lance Hermes en mode ACP (`hermes acp`) : seule la plateforme "acp" compte.

@@ -6,7 +6,7 @@
 #   + DeskFlow (ticketing fictif) + Prometheus / Alertmanager / Grafana
 #   + shopapp (serveur supervisé dont on provoque les pannes)
 #
-#   ./scripts/setup.sh                 # génère .env et branche VOS accès aux modèles
+#   python3 scripts/setup.py           # interface : secrets, VOS accès aux modèles, modèle de chaque agent
 #   docker compose up -d --build
 #   docker compose logs -f multica-init
 #
@@ -28,7 +28,7 @@ services:
     environment:
       POSTGRES_DB: multica
       POSTGRES_USER: multica
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?lancer scripts/setup.sh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?lancer python3 scripts/setup.py}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -51,7 +51,7 @@ services:
       APP_ENV: production
       PORT: "8080"
       DATABASE_URL: postgres://multica:${POSTGRES_PASSWORD}@postgres:5432/multica?sslmode=disable
-      JWT_SECRET: ${JWT_SECRET:?lancer scripts/setup.sh}
+      JWT_SECRET: ${JWT_SECRET:?lancer python3 scripts/setup.py}
       FRONTEND_ORIGIN: http://localhost:3000
       MULTICA_APP_URL: http://localhost:3000
       DO_NOT_TRACK: "1"
@@ -124,10 +124,10 @@ services:
       - "127.0.0.1:8090:8080"
     environment:
       DESKFLOW_PUBLIC_URL: http://localhost:8090
-      DESKFLOW_UI_PASSWORD: ${DESKFLOW_UI_PASSWORD:?lancer scripts/setup.sh}
-      DESKFLOW_KEY_MCP: ${DESKFLOW_KEY_MCP:?lancer scripts/setup.sh}
-      DESKFLOW_KEY_ALERTMANAGER: ${DESKFLOW_KEY_ALERTMANAGER:?lancer scripts/setup.sh}
-      DESKFLOW_KEY_BRIDGE: ${DESKFLOW_KEY_BRIDGE:?lancer scripts/setup.sh}
+      DESKFLOW_UI_PASSWORD: ${DESKFLOW_UI_PASSWORD:?lancer python3 scripts/setup.py}
+      DESKFLOW_KEY_MCP: ${DESKFLOW_KEY_MCP:?lancer python3 scripts/setup.py}
+      DESKFLOW_KEY_ALERTMANAGER: ${DESKFLOW_KEY_ALERTMANAGER:?lancer python3 scripts/setup.py}
+      DESKFLOW_KEY_BRIDGE: ${DESKFLOW_KEY_BRIDGE:?lancer python3 scripts/setup.py}
     volumes:
       - deskflow_data:/data
     networks: [net_itsm, net_edge]
@@ -170,7 +170,7 @@ services:
       - "127.0.0.1:3001:3000"
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?lancer scripts/setup.sh}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?lancer python3 scripts/setup.py}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
@@ -187,7 +187,7 @@ services:
     restart: "no"
     environment:
       GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
-      MCP_GRAFANA_PASSWORD: ${MCP_GRAFANA_PASSWORD:?lancer scripts/setup.sh}
+      MCP_GRAFANA_PASSWORD: ${MCP_GRAFANA_PASSWORD:?lancer python3 scripts/setup.py}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
@@ -236,7 +236,7 @@ services:
     restart: unless-stopped
     depends_on: [backend]
     env_file:
-      - path: ./secrets/models.env       # VOS accès aux modèles (scripts/setup.sh), jamais commités
+      - path: ./secrets/models.env       # VOS accès aux modèles (scripts/setup.py), jamais commités
         required: false
     environment:
       RUNTIME_ROLE: manager
@@ -246,6 +246,7 @@ services:
       MULTICA_DAEMON_DEVICE_NAME: demo-runtime-manager
       MULTICA_DAEMON_MAX_CONCURRENT_TASKS: "1"
       MULTICA_GC_HERMES_MEMORY_TTL: "0"
+      MANAGER_PROVIDER: ${MANAGER_PROVIDER:-anthropic}
       MANAGER_MODEL: ${MANAGER_MODEL:-claude-sonnet-4-6}
     volumes:
       - ./data/secrets/manager:/run/multica-secret:ro
@@ -253,13 +254,14 @@ services:
       - manager_hermes:/opt/data
     networks: [net_control, net_egress]  # egress = API du fournisseur de modèle
 
-  runtime-complex:                      # Claude Code : seul runtime relié aux MCP
+  runtime-complex:                      # Claude Code (Anthropic) ou OpenCode (autres fournisseurs) : seul runtime relié aux MCP
     build:
       context: ./runtimes
       dockerfile: complex/Dockerfile
       args:
         MULTICA_VERSION: *multica_version
         CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+        OPENCODE_VERSION: ${OPENCODE_VERSION:-latest}
     image: multikanban/runtime-complex:demo
     restart: unless-stopped
     depends_on: [backend]
@@ -273,6 +275,7 @@ services:
       MULTICA_AGENT_RUNTIME_NAME: runtime-complex
       MULTICA_DAEMON_DEVICE_NAME: demo-runtime-complex
       MULTICA_DAEMON_MAX_CONCURRENT_TASKS: ${COMPLEX_MAX_CONCURRENCY:-1}
+      COMPLEX_PROVIDER: ${COMPLEX_PROVIDER:-anthropic}
       DISABLE_AUTOUPDATER: "1"
       DISABLE_TELEMETRY: "1"
     volumes:
@@ -280,7 +283,7 @@ services:
       - complex_home:/home/agent/.multica
     networks: [net_control, net_tools, net_egress]
 
-  runtime-simple:                       # OpenCode + Ollama : pas d'internet, pas de MCP
+  runtime-simple:                       # OpenCode + Ollama : pas d'internet, pas de MCP (cf. docker-compose.simple-online.yml)
     build:
       context: ./runtimes
       dockerfile: simple/Dockerfile
@@ -319,8 +322,11 @@ services:
       MULTICA_SERVER_URL: http://backend:8080
       MAILPIT_URL: http://mailpit:8025
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      MANAGER_PROVIDER: ${MANAGER_PROVIDER:-anthropic}
       MANAGER_MODEL: ${MANAGER_MODEL:-claude-sonnet-4-6}
+      COMPLEX_PROVIDER: ${COMPLEX_PROVIDER:-anthropic}
       COMPLEX_MODEL: ${COMPLEX_MODEL:-claude-sonnet-4-6}
+      SIMPLE_PROVIDER: ${SIMPLE_PROVIDER:-ollama}
       SIMPLE_MODEL: ${SIMPLE_MODEL:-qwen3:1.7b}
       COMPLEX_MAX_CONCURRENCY: ${COMPLEX_MAX_CONCURRENCY:-1}
     volumes:

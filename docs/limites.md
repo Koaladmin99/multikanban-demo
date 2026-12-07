@@ -27,6 +27,15 @@ Ce démonstrateur montre une démarche ; il n'est pas une plateforme de producti
 | **Sortie internet non filtrée** | `net_egress` donne un accès internet complet aux runtimes qui en ont besoin ; en production, il faudrait une liste de domaines autorisés. |
 | **Démo locale** | Pas de TLS, authentification basique sur DeskFlow, secrets dans des fichiers. |
 
+## Fournisseurs de modèles
+
+| Limite | Détail |
+|---|---|
+| **Chemin éprouvé : Anthropic** | Gemini, OpenAI et OpenRouter passent par les fournisseurs natifs d'Hermes et par OpenCode : pris en charge, mais moins testés. |
+| **Garde-fous selon le moteur** | Claude Code et OpenCode n'ont pas le même mécanisme d'interdiction ; les règles sont équivalentes, pas identiques. |
+| **MCP côté OpenCode** | Les MCP sont déclarés dans la configuration d'OpenCode en plus de la bibliothèque Multica ; leur attribution par Multica à un agent OpenCode reste à vérifier. |
+| **Abonnements grand public** | Google AI Pro et ChatGPT ne donnent pas de clé API. Les offres gratuites d'API (ex. Google AI Studio) ont des quotas faibles pour un agent, qui fait plusieurs appels par tâche. |
+
 ## Modèle local
 
 | Limite | Détail |
