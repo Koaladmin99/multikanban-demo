@@ -5,7 +5,7 @@ Durée : 15 à 20 minutes. Préparer la plateforme **avant** la séance (premier
 ## Avant la séance
 
 ```bash
-make demo        # assistant sur http://127.0.0.1:8765, puis démarrage ; attendre [FIN]
+make demo        # prérequis, assistant sur http://127.0.0.1:8765, puis démarrage ; attendre [FIN]
 ```
 
 Ouvrir dans des onglets :

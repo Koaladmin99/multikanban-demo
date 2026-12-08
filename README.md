@@ -68,10 +68,11 @@ Pourquoi Multica **et** Hermes, plutôt qu'Hermes seul : [docs/architecture.md](
 make demo
 ```
 
+0. **Prérequis** : `make check` vérifie Docker, Compose ≥ 2.24, les ports, la mémoire, le disque et l'accès aux registres ; il bloque sur l'essentiel et avertit pour le reste.
 1. **Étape préliminaire** : le conteneur `setup` démarre et affiche une interface sur **http://127.0.0.1:8765**. On y renseigne ses accès, on choisit le fournisseur et le modèle de chaque agent, puis on enregistre. L'assistant écrit `.env` et `secrets/models.env`, puis s'arrête.
 2. **Plateforme** : `docker compose up -d --build` démarre tout ; `multica-init` reprend ces informations pour créer les agents sur les bons moteurs et les bons modèles. Attendre `[FIN]` dans les journaux (premier lancement : plusieurs minutes).
 
-Étape par étape : `make setup`, puis `make up`, puis `make init-logs`. Sans conteneur, l'assistant se lance aussi avec `python3 scripts/setup.py`.
+Étape par étape : `make check`, `make setup`, puis `make up`, puis `make init-logs`. Sans conteneur, l'assistant se lance aussi avec `python3 scripts/setup.py`.
 
 Puis, dans Multica (http://localhost:3000), connectez-vous avec `admin@example.com` : le code arrive dans Mailpit (http://localhost:8025).
 
@@ -100,6 +101,7 @@ Raccourcis : `make setup`, `make incident-cpu`, `make incident-errors`, `make in
 | `shopapp/`, `observability/` | Serveur supervisé, Prometheus, Alertmanager, Grafana |
 | `bridge/` | Pont DeskFlow → Multica |
 | `watcher/` | Détection des créations ou assignations faites par un autre agent que le Manager |
+| `scripts/check.sh` | Vérification des prérequis (`make check`) |
 | `scripts/setup.py`, `setup/`, `docker-compose.setup.yml` | Assistant de configuration graphique (fournisseurs, accès, modèles), en conteneur ou sur le poste |
 
 ## Documentation

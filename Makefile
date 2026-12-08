@@ -1,7 +1,10 @@
 # Raccourcis de la démo (Linux, macOS ou WSL)
-.PHONY: demo setup up down logs init-logs status incident-cpu incident-errors incident-down incident-disk incident-reset reset
+.PHONY: check demo setup up down logs init-logs status incident-cpu incident-errors incident-down incident-disk incident-reset reset
 
-demo:             ## tout-en-un : assistant de configuration, puis démarrage de la plateforme
+check:            ## vérifie les prérequis (Docker, Compose ≥ 2.24, ports, mémoire, disque, internet)
+	bash scripts/check.sh
+
+demo: check       ## tout-en-un : prérequis, assistant de configuration, puis démarrage de la plateforme
 	$(MAKE) setup
 	docker compose up -d --build
 	docker compose logs -f multica-init
